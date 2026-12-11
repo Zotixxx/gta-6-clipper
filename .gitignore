@@ -1,0 +1,17 @@
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+env/
+env*/
+
+/output/
+/agy/
+/vavada campaign/
+
+*.mp4
+*.mkv
+*.webm
+*.part
+heading_preview.png
+.ipynb_checkpoints/

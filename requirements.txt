@@ -1,0 +1,6 @@
+yt-dlp
+faster-whisper
+openai
+opencv-python-headless
+av
+Pillow
