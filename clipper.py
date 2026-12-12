@@ -195,7 +195,7 @@ def has_ass_filter() -> bool:
 
 
 def check_nvenc() -> tuple[bool, str]:
-    return ffmpeg(["-f", "lavfi", "-i", "color=c=black:s=64x64:d=0.1", "-frames:v", "1",
+    return ffmpeg(["-f", "lavfi", "-i", "color=c=black:s=256x256:d=0.1", "-frames:v", "1",
                    *GPU_ENC, "-f", "null", "-"])
 
 

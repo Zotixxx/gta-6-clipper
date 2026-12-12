@@ -94,6 +94,11 @@ class LlmProviderTests(unittest.TestCase):
 
         self.assertIn("Gyan.FFmpeg", run.call_args.args[0])
 
+    @patch("clipper.ffmpeg", return_value=(True, ""))
+    def test_nvenc_probe_uses_supported_frame_dimensions(self, ffmpeg):
+        self.assertTrue(clipper.check_nvenc()[0])
+        self.assertIn("color=c=black:s=256x256:d=0.1", ffmpeg.call_args.args[0])
+
 
 if __name__ == "__main__":
     unittest.main()
