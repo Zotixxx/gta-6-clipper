@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 r"""
 clipper.py - turn a stream VOD into vertical (9:16) highlight clips.
-Free tools (yt-dlp, faster-whisper, FFmpeg) + the DeepSeek API for picking moments.
+Uses DeepSeek or a local Ollama model to pick moments.
 
 SETUP (once, inside a fresh empty folder)
     python -m venv env
@@ -9,7 +9,7 @@ SETUP (once, inside a fresh empty folder)
     pip install yt-dlp faster-whisper openai opencv-python-headless
     pip install nvidia-cublas-cu12 nvidia-cudnn-cu12      (only for an NVIDIA GPU)
     FFmpeg must be on PATH.              (Windows: winget install Gyan.FFmpeg, then reopen terminal)
-    API key:  $env:DEEPSEEK_API_KEY="sk-..."   (PowerShell)  - or just paste it when asked
+    DeepSeek API key:  $env:DEEPSEEK_API_KEY="sk-..."  (not needed for Ollama)
 
 RUN
     python clipper.py "https://www.youtube.com/watch?v=VIDEO_ID"        (YouTube)
@@ -19,8 +19,9 @@ RUN
     python clipper.py "<url>" --cpu-limit 50
     python clipper.py "<url>" --cookies-from-browser firefox            (private / sub-only / bot check)
     python clipper.py my_stream.mp4
+    python clipper.py my_stream.mp4 --provider ollama --model qwen3:8b
 
-Each clip also gets a big HEADING with emojis at the top, written by DeepSeek after reading THAT clip's
+Each clip also gets a big HEADING with emojis at the top, written by the selected LLM after reading THAT clip's
 transcript, so it is about what happens in the clip (needs:  pip install pillow). Check how it looks first:  python clipper.py --preview-heading "WAIT FOR IT \U0001F631"   -> heading_preview.png
 Disable with --no-heading, change colour with --heading-color FF3B3B, or --heading-secs 4 to show it briefly.
 
@@ -35,7 +36,7 @@ Use --facecam-box X,Y,W,H to override detection (source-pixel coordinates).
 Face detection uses OpenCV Zoo YuNet; its ONNX model and MIT license are in ./models/.
 
 Everything is written to ./output/<video>/ and the script RESUMES if you run it again
-(download, audio, transcript, DeepSeek results and finished clips are all cached).
+(download, audio, transcript, LLM results and finished clips are all cached).
 There is no cap on the number of clips: every moment scoring >= --min-score is cut.
 """
 from __future__ import annotations
@@ -456,25 +457,32 @@ def parse_clips(content: str) -> list[dict]:
 _CLIENT = None
 
 
-def make_client():
+def make_client(provider: str, ollama_url: str):
     global _CLIENT
     if _CLIENT is not None:
         return _CLIENT
-    key = os.environ.get("DEEPSEEK_API_KEY", "").strip()
-    if not key:
-        key = getpass.getpass("Paste your DeepSeek API key (typing is hidden): ").strip()
-    if not key:
-        die("No DeepSeek API key provided.")
     try:
         from openai import OpenAI
     except ImportError:
         die("The openai package is missing.  Run:  pip install openai")
-    _CLIENT = OpenAI(api_key=key, base_url="https://api.deepseek.com", timeout=120, max_retries=0)
+
+    if provider == "ollama":
+        key = "ollama"
+        base_url = ollama_url.rstrip("/")
+    else:
+        key = os.environ.get("DEEPSEEK_API_KEY", "").strip()
+        if not key:
+            key = getpass.getpass("Paste your DeepSeek API key (typing is hidden): ").strip()
+        if not key:
+            die("No DeepSeek API key provided.")
+        base_url = "https://api.deepseek.com"
+
+    _CLIENT = OpenAI(api_key=key, base_url=base_url, timeout=120, max_retries=0)
     return _CLIENT
 
 
 def ask_llm(client, model: str, system: str, text: str, parse=parse_clips,
-            temperature: float = 0.3, max_tokens: int = 3000):
+            temperature: float = 0.3, max_tokens: int = 3000, provider: str = "deepseek"):
     from openai import AuthenticationError
     last = None
     for attempt in range(4):
@@ -485,13 +493,15 @@ def ask_llm(client, model: str, system: str, text: str, parse=parse_clips,
                 messages=[{"role": "system", "content": system}, {"role": "user", "content": text}])
             return parse(r.choices[0].message.content)
         except AuthenticationError:
+            if provider == "ollama":
+                die("Ollama rejected the request. Check that the local Ollama server is running.")
             die("DeepSeek rejected the API key. Check it and run again.")
         except Exception as e:  # noqa: BLE001 - network, rate limit, bad JSON...
             last = e
             wait = 2 * 2 ** attempt
             log(f"    API problem ({type(e).__name__}); retrying in {wait}s")
             time.sleep(wait)
-    raise RuntimeError(f"DeepSeek kept failing: {last}")
+    raise RuntimeError(f"{provider.capitalize()} kept failing: {last}")
 
 
 def build_windows(duration: float) -> list[tuple[float, float]]:
@@ -508,6 +518,8 @@ def find_candidates(segments: list[dict], duration: float, args, work: Path) -> 
     cache = work / "candidates.json"
     meta = {"game": args.game, "win": WINDOW_SEC, "ov": OVERLAP_SEC, "model": args.model,
             "min": args.min_len, "max": args.max_len, "schema": 2}
+    if args.provider == "ollama":
+        meta.update({"provider": args.provider, "endpoint": args.ollama_url.rstrip("/")})
     state = None if args.force else read_json(cache)
     if not state or state.get("meta") != meta:
         state = {"meta": meta, "windows": {}}
@@ -516,15 +528,16 @@ def find_candidates(segments: list[dict], duration: float, args, work: Path) -> 
     todo = [i for i in range(len(wins)) if str(i) not in state["windows"]]
     client, system = None, system_prompt(args)
     if todo:
-        log(f"Asking DeepSeek to find highlights ({len(todo)} of {len(wins)} transcript chunks)...")
+        provider_name = "Ollama" if args.provider == "ollama" else "DeepSeek"
+        log(f"Asking {provider_name} to find highlights ({len(todo)} of {len(wins)} transcript chunks)...")
     for i in todo:
         a, b = wins[i]
         lines = [f"[{int(s['s'])}] {s['t']}" for s in segments if a <= s["s"] < b]
         if len(lines) < 5:
             state["windows"][str(i)] = []
             continue
-        client = client or make_client()
-        found = ask_llm(client, args.model, system, "\n".join(lines))
+        client = client or make_client(args.provider, args.ollama_url)
+        found = ask_llm(client, args.model, system, "\n".join(lines), provider=args.provider)
         state["windows"][str(i)] = found
         write_json(cache, state)  # save progress after every chunk
         log(f"  chunk {i + 1}/{len(wins)} ({stamp(a)}-{stamp(b)}): {len(found)} candidates")
@@ -574,7 +587,7 @@ def select_clips(cands: list[dict], segments: list[dict], duration: float, args)
 
 
 # --------------------------------------------------------------------------- 3b. clip-specific headings
-# After the clips are chosen, DeepSeek reads each clip's own transcript and writes a heading about what
+# After the clips are chosen, the selected LLM reads each clip's own transcript and writes a heading about what
 # actually happens in it. (One small request per clip; results are cached in headings_cache.json.)
 GENERIC_RE = re.compile(
     r"^(WAIT FOR IT|WATCH THIS|WATCH TILL THE END|WAIT FOR THE END|NO WAY|OMG|INSANE( MOMENT)?|CRAZY( MOMENT)?"
@@ -633,7 +646,7 @@ def write_heading(client, args, system: str, c: dict, segments: list[dict]) -> s
             user + f"\n\nYour last heading ({heading!r}) was too generic. "
                    "Name the specific thing that happens in this clip.")
         heading = tidy_heading(ask_llm(client, args.model, system, text, parse=parse_heading,
-                                       temperature=0.6, max_tokens=200), "")
+                                       temperature=0.6, max_tokens=200, provider=args.provider), "")
         if heading and not is_generic(heading):
             return heading
     return ""
@@ -647,6 +660,8 @@ def assign_headings(clips: list[dict], segments: list[dict], work: Path, args) -
         return
     cache = work / "headings_cache.json"
     meta = {"game": args.game, "model": args.model, "v": 1}
+    if args.provider == "ollama":
+        meta.update({"provider": args.provider, "endpoint": args.ollama_url.rstrip("/")})
     state = None if args.force else read_json(cache)
     if not state or state.get("meta") != meta:
         state = {"meta": meta, "items": {}}
@@ -662,7 +677,7 @@ def assign_headings(clips: list[dict], segments: list[dict], work: Path, args) -
         return
 
     log(f"\nWriting a specific heading for each clip ({len(todo)} to write)...")
-    client, system = make_client(), heading_system_prompt(args)
+    client, system = make_client(args.provider, args.ollama_url), heading_system_prompt(args)
     for n, (key, c) in enumerate(todo, 1):
         try:
             c["heading"] = write_heading(client, args, system, c, segments)
@@ -1331,7 +1346,12 @@ def parse_args() -> argparse.Namespace:
                    help="hard-limit this process and its child processes to this percent of total CPU "
                         "(Windows only; e.g. 50)")
     p.add_argument("--height", type=int, default=2160, help="download resolution cap (default 2160)")
-    p.add_argument("--model", default="deepseek-chat", help="DeepSeek model name (default deepseek-chat)")
+    p.add_argument("--provider", choices=["deepseek", "ollama"], default="deepseek",
+                   help="LLM provider: cloud DeepSeek (default) or local Ollama")
+    p.add_argument("--model", default=None,
+                   help="LLM model (default: deepseek-chat for DeepSeek, qwen3:8b for Ollama)")
+    p.add_argument("--ollama-url", default="http://localhost:11434/v1",
+                   help="Ollama OpenAI-compatible API URL (default http://localhost:11434/v1)")
     p.add_argument("--out", default="output", help="output folder (default ./output)")
     p.add_argument("--cookies-from-browser", default=None, metavar="BROWSER",
                    help="use your logged-in browser cookies (firefox, chrome, edge) for private, "
@@ -1365,6 +1385,8 @@ def main() -> None:
             pass
 
     args = parse_args()
+    if args.model is None:
+        args.model = "qwen3:8b" if args.provider == "ollama" else "deepseek-chat"
     if args.preview_heading:
         preview_heading(args)
         return
