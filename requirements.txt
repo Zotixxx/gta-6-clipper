@@ -4,3 +4,4 @@ openai
 opencv-python-headless
 av
 Pillow
+python-dotenv

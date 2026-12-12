@@ -6,10 +6,10 @@ Uses DeepSeek or a local Ollama model to pick moments.
 SETUP (once, inside a fresh empty folder)
     python -m venv env
     env\Scripts\activate                 (Windows)   |   source env/bin/activate  (Mac/Linux)
-    pip install yt-dlp faster-whisper openai opencv-python-headless
+    pip install -r requirements.txt
     pip install nvidia-cublas-cu12 nvidia-cudnn-cu12      (only for an NVIDIA GPU)
-    FFmpeg must be on PATH.              (Windows: winget install Gyan.FFmpeg, then reopen terminal)
-    DeepSeek API key:  $env:DEEPSEEK_API_KEY="sk-..."  (not needed for Ollama)
+    FFmpeg is installed with winget if it is missing on Windows; otherwise put it on PATH.
+    DeepSeek key: save DEEPSEEK_API_KEY=sk-... in .env or set it in your environment.
 
 RUN
     python clipper.py "https://www.youtube.com/watch?v=VIDEO_ID"        (YouTube)
@@ -110,10 +110,50 @@ def ffmpeg(args: list[str], cwd: Path | None = None) -> tuple[bool, str]:
 
 
 def need_ffmpeg() -> None:
+    missing = [tool for tool in ("ffmpeg", "ffprobe") if not shutil.which(tool)]
+    if missing and os.name == "nt" and shutil.which("winget"):
+        log("FFmpeg tools are missing; attempting installation with winget...")
+        try:
+            result = subprocess.run(
+                ["winget", "install", "--id", "Gyan.FFmpeg", "-e",
+                 "--accept-source-agreements", "--accept-package-agreements"],
+                capture_output=True, text=True, encoding="utf-8", errors="replace")
+            if result.returncode != 0:
+                detail = (result.stderr or result.stdout).strip()
+                if detail:
+                    log(f"  winget: {detail[-1000:]}")
+        except OSError as e:
+            log(f"  winget could not be started: {e}")
+        try:
+            refresh_windows_path()
+        except OSError as e:
+            log(f"  Could not refresh the Windows PATH: {e}")
+
     for tool in ("ffmpeg", "ffprobe"):
         if not shutil.which(tool):
             die(f"'{tool}' was not found on PATH. Install FFmpeg "
                 "(Windows: winget install Gyan.FFmpeg), then close and reopen your terminal.")
+
+
+def refresh_windows_path() -> None:
+    if os.name != "nt":
+        return
+    import winreg
+
+    registry_paths = (
+        (winreg.HKEY_LOCAL_MACHINE, r"SYSTEM\CurrentControlSet\Control\Session Manager\Environment"),
+        (winreg.HKEY_CURRENT_USER, "Environment"),
+    )
+    paths = []
+    for hive, key_path in registry_paths:
+        try:
+            with winreg.OpenKey(hive, key_path) as key:
+                value, _ = winreg.QueryValueEx(key, "Path")
+        except FileNotFoundError:
+            continue
+        paths.append(os.path.expandvars(value))
+    if paths:
+        os.environ["PATH"] = os.pathsep.join([*paths, os.environ.get("PATH", "")])
 
 
 def probe_duration(path: Path) -> float:
@@ -1383,6 +1423,9 @@ def main() -> None:
             stream.reconfigure(errors="replace")
         except (AttributeError, ValueError):
             pass
+
+    from dotenv import load_dotenv
+    load_dotenv(Path(__file__).resolve().parent / ".env", override=False)
 
     args = parse_args()
     if args.model is None:

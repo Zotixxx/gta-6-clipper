@@ -8,12 +8,56 @@ optional headings.
 ## Requirements
 
 - Python 3.12 or 3.13 (verified on Windows)
-- FFmpeg and ffprobe available on `PATH`
+- FFmpeg and ffprobe available on `PATH` (automatically installed with winget
+  on Windows if missing)
 - A DeepSeek API key for cloud LLM use, or Ollama for local LLM use
 
 Python 3.15 is not currently supported on Windows: `faster-whisper` depends
 on ONNX Runtime, which does not currently provide a compatible Python 3.15
 wheel. Use Python 3.12 or 3.13 rather than the newest installed interpreter.
+
+## Quick start (Windows)
+
+Clone the repository and run the setup script from the project directory:
+
+```powershell
+git clone https://github.com/Zotixxx/gta-6-clipper.git
+Set-Location gta-6-clipper
+.\setup.ps1
+```
+
+The script installs Python 3.13 if needed, creates `.venv`, installs the
+Python requirements, and installs FFmpeg if it is missing. To use DeepSeek,
+set the API key persistently using either option below. Then open a new
+PowerShell window, activate the environment, and run a video:
+
+```powershell
+.\.venv\Scripts\Activate.ps1
+python .\clipper.py "https://www.youtube.com/watch?v=VIDEO_ID"
+```
+
+For local Ollama use, no DeepSeek key is required, but Ollama must be installed
+and its local service must be running. See
+[Run fully locally with Ollama](#run-fully-locally-with-ollama).
+
+## Persistent DeepSeek key
+
+The project-root `.env` file is the preferred option. Create `.env` beside
+`clipper.py` and add:
+
+```dotenv
+DEEPSEEK_API_KEY=sk-your-key
+```
+
+`.env` is ignored by Git. Alternatively, persist the key in your Windows user
+environment (then restart PowerShell):
+
+```powershell
+[System.Environment]::SetEnvironmentVariable("DEEPSEEK_API_KEY", "sk-your-key", "User")
+```
+
+An already-set process environment variable takes precedence over `.env`, so
+the existing `$env:DEEPSEEK_API_KEY` workflow continues to work.
 
 Install FFmpeg using your platform's package manager. On Windows:
 
@@ -52,7 +96,8 @@ unavailable.
 
 ## Run with DeepSeek
 
-Set the API key in the current terminal session:
+The key can come from the project-root `.env`, the persistent Windows user
+environment variable, or the current terminal session:
 
 ```powershell
 $env:DEEPSEEK_API_KEY = "your-key"

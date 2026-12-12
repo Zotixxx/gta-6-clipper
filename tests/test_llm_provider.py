@@ -1,6 +1,8 @@
 import os
 import sys
 import unittest
+from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import clipper
@@ -49,6 +51,48 @@ class LlmProviderTests(unittest.TestCase):
             clipper.main()
 
         self.assertEqual(preview.call_args.args[0].model, "deepseek-chat")
+
+    def test_main_loads_project_dotenv_before_parsing_arguments(self):
+        argv = ["clipper.py", "--preview-heading", "TEST"]
+        parse_args = clipper.parse_args
+        events = []
+
+        def parse_after_loading_dotenv():
+            events.append("parse_args")
+            return parse_args()
+
+        def load_project_dotenv(*_args, **_kwargs):
+            events.append(".env")
+
+        with patch("dotenv.load_dotenv", side_effect=load_project_dotenv) as load_dotenv, \
+                patch.object(sys, "argv", argv), \
+                patch.object(clipper, "preview_heading"), \
+                patch.object(clipper, "parse_args", side_effect=parse_after_loading_dotenv):
+            clipper.main()
+
+        load_dotenv.assert_called_once_with(
+            Path(clipper.__file__).resolve().parent / ".env",
+            override=False,
+        )
+        self.assertEqual(events, [".env", "parse_args"])
+
+    def test_need_ffmpeg_installs_with_winget_when_tools_are_missing(self):
+        available = {"winget"}
+
+        def find_tool(name):
+            return f"C:\\tools\\{name}.exe" if name in available else None
+
+        def install(*_args, **_kwargs):
+            available.update({"ffmpeg", "ffprobe"})
+            return SimpleNamespace(returncode=0, stderr="", stdout="")
+
+        with patch.object(clipper.shutil, "which", side_effect=find_tool), \
+                patch.object(clipper.os, "name", "nt"), \
+                patch.object(clipper.subprocess, "run", side_effect=install) as run, \
+                patch.object(clipper, "refresh_windows_path"):
+            clipper.need_ffmpeg()
+
+        self.assertIn("Gyan.FFmpeg", run.call_args.args[0])
 
 
 if __name__ == "__main__":
