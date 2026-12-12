@@ -5,3 +5,7 @@ opencv-python-headless
 av
 Pillow
 python-dotenv
+
+# Instagram uploader (Chromium automation) - pick one:
+selenium
+webdriver-manager

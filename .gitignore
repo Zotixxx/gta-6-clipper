@@ -10,6 +10,12 @@ env*/
 /agy/
 /vavada campaign/
 
+/videos/
+/uploader/state.json
+/uploader/upload.log
+/uploader/upload.lock
+/uploader/chromium_profile/
+
 *.mp4
 *.mkv
 *.webm
