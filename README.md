@@ -6,9 +6,13 @@ using the DeepSeek API, then renders clips with captions and optional headings.
 
 ## Requirements
 
-- Python 3.10 or newer
+- Python 3.12 or 3.13 (verified on Windows)
 - FFmpeg and ffprobe available on `PATH`
 - A DeepSeek API key for highlight selection and headings
+
+Python 3.15 is not currently supported on Windows: `faster-whisper` depends
+on ONNX Runtime, which does not currently provide a compatible Python 3.15
+wheel. Use Python 3.12 or 3.13 rather than the newest installed interpreter.
 
 Install FFmpeg using your platform's package manager. On Windows:
 
@@ -21,12 +25,14 @@ winget install Gyan.FFmpeg
 From the project directory:
 
 ```powershell
-python -m venv .venv
+py -3.12 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt
 ```
 
-On macOS/Linux, activate the environment with:
+Use `py -3.13` instead if you want to create the environment with Python 3.13.
+On macOS/Linux, create the environment with `python3.12 -m venv .venv` (or
+`python3.13 -m venv .venv`), then activate it with:
 
 ```sh
 source .venv/bin/activate

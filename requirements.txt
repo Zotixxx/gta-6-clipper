@@ -1,5 +1,5 @@
 yt-dlp
-faster-whisper
+faster-whisper>=1.2.1
 openai
 opencv-python-headless
 av
