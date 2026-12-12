@@ -6,6 +6,7 @@ av
 Pillow
 python-dotenv
 
-# Instagram uploader (Chromium automation) - pick one:
-selenium
-webdriver-manager
+# Instagram uploader (Chromium automation) - playwright, as used by insta-upload
+playwright>=1.51,<2
+
+# After pip install, run once:  playwright install chromium
