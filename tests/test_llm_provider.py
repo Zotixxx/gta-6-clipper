@@ -1,9 +1,10 @@
 import os
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import clipper
 
@@ -26,6 +27,10 @@ class LlmProviderTests(unittest.TestCase):
             openai_client.call_args.kwargs["base_url"],
             "http://localhost:11434/v1",
         )
+        self.assertEqual(
+            openai_client.call_args.kwargs["timeout"],
+            clipper.OLLAMA_TIMEOUT_SECONDS,
+        )
 
     @patch("openai.OpenAI")
     def test_deepseek_keeps_existing_api_configuration(self, openai_client):
@@ -37,6 +42,36 @@ class LlmProviderTests(unittest.TestCase):
             openai_client.call_args.kwargs["base_url"],
             "https://api.deepseek.com",
         )
+        self.assertEqual(openai_client.call_args.kwargs["timeout"], 120)
+
+    def test_ollama_logs_failures_without_logging_prompt_content(self):
+        response = SimpleNamespace(
+            choices=[SimpleNamespace(message=SimpleNamespace(content=""))]
+        )
+        client = SimpleNamespace(
+            chat=SimpleNamespace(
+                completions=SimpleNamespace(create=Mock(return_value=response))
+            )
+        )
+        with tempfile.TemporaryDirectory() as temp_dir:
+            log_path = Path(temp_dir) / "ollama.log"
+            with patch.object(clipper, "OLLAMA_LOG_PATH", log_path), \
+                    patch.object(clipper.time, "sleep"):
+                with self.assertRaises(RuntimeError):
+                    clipper.ask_llm(
+                        client,
+                        "qwen3:8b",
+                        "system prompt",
+                        "private transcript text",
+                        provider="ollama",
+                    )
+
+            log_contents = log_path.read_text(encoding="utf-8")
+
+        self.assertIn("model='qwen3:8b'", log_contents)
+        self.assertIn("JSONDecodeError", log_contents)
+        self.assertIn("attempt=4/4", log_contents)
+        self.assertNotIn("private transcript text", log_contents)
 
     def test_ollama_uses_local_model_default(self):
         argv = ["clipper.py", "--preview-heading", "TEST", "--provider", "ollama"]
@@ -102,3 +137,4 @@ class LlmProviderTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+    

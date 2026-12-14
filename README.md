@@ -60,6 +60,11 @@ browser, and installs FFmpeg with winget if it is missing.
      ```
 
      Use `--provider ollama --model qwen3:8b` in the workflow command below.
+     Local model requests can take longer than cloud requests; the clipper
+     allows Ollama up to 10 minutes per request. A larger context/model may
+     still require more memory or a smaller transcript workload. Ollama
+     request attempts, timing, response size, and errors are appended to
+     `ollama.log` beside `clipper.py`; prompts and model responses are not logged.
 
 4. Activate the virtual environment:
 

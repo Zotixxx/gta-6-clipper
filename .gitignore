@@ -5,6 +5,7 @@ venv/
 env/
 env*/
 .env
+/ollama.log
 
 /output/
 /agy/

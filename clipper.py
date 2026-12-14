@@ -495,6 +495,17 @@ def parse_clips(content: str) -> list[dict]:
 
 
 _CLIENT = None
+OLLAMA_TIMEOUT_SECONDS = 600
+OLLAMA_LOG_PATH = Path(__file__).resolve().parent / "ollama.log"
+
+
+def log_ollama_event(message: str) -> None:
+    timestamp = time.strftime("%Y-%m-%dT%H:%M:%S%z")
+    try:
+        with OLLAMA_LOG_PATH.open("a", encoding="utf-8") as log_file:
+            log_file.write(f"{timestamp} {message}\n")
+    except OSError as error:
+        log(f"Warning: could not write Ollama log {OLLAMA_LOG_PATH}: {error}")
 
 
 def make_client(provider: str, ollama_url: str):
@@ -517,7 +528,8 @@ def make_client(provider: str, ollama_url: str):
             die("No DeepSeek API key provided.")
         base_url = "https://api.deepseek.com"
 
-    _CLIENT = OpenAI(api_key=key, base_url=base_url, timeout=120, max_retries=0)
+    timeout = OLLAMA_TIMEOUT_SECONDS if provider == "ollama" else 120
+    _CLIENT = OpenAI(api_key=key, base_url=base_url, timeout=timeout, max_retries=0)
     return _CLIENT
 
 
@@ -526,18 +538,44 @@ def ask_llm(client, model: str, system: str, text: str, parse=parse_clips,
     from openai import AuthenticationError
     last = None
     for attempt in range(4):
+        started = time.monotonic()
+        if provider == "ollama":
+            log_ollama_event(
+                f"request start model={model!r} attempt={attempt + 1}/4 "
+                f"prompt_chars={len(system) + len(text)}"
+            )
         try:
             r = client.chat.completions.create(
                 model=model, temperature=temperature, max_tokens=max_tokens,
                 response_format={"type": "json_object"},
                 messages=[{"role": "system", "content": system}, {"role": "user", "content": text}])
-            return parse(r.choices[0].message.content)
-        except AuthenticationError:
+            content = r.choices[0].message.content
+            result = parse(content)
+            if provider == "ollama":
+                log_ollama_event(
+                    f"request success model={model!r} attempt={attempt + 1}/4 "
+                    f"elapsed_seconds={time.monotonic() - started:.1f} "
+                    f"response_chars={len(content or '')}"
+                )
+            return result
+        except AuthenticationError as e:
+            if provider == "ollama":
+                log_ollama_event(
+                    f"request failed model={model!r} attempt={attempt + 1}/4 "
+                    f"elapsed_seconds={time.monotonic() - started:.1f} "
+                    f"error={type(e).__name__}: {str(e).replace(chr(10), ' ')[:1000]}"
+                )
             if provider == "ollama":
                 die("Ollama rejected the request. Check that the local Ollama server is running.")
             die("DeepSeek rejected the API key. Check it and run again.")
         except Exception as e:  # noqa: BLE001 - network, rate limit, bad JSON...
             last = e
+            if provider == "ollama":
+                log_ollama_event(
+                    f"request failed model={model!r} attempt={attempt + 1}/4 "
+                    f"elapsed_seconds={time.monotonic() - started:.1f} "
+                    f"error={type(e).__name__}: {str(e).replace(chr(10), ' ')[:1000]}"
+                )
             wait = 2 * 2 ** attempt
             log(f"    API problem ({type(e).__name__}); retrying in {wait}s")
             time.sleep(wait)
