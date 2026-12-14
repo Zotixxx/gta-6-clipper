@@ -38,16 +38,37 @@ def task_exists(task_name: str) -> bool:
     return r.returncode == 0
 
 
+def current_windows_user() -> tuple[str | None, str | None]:
+    try:
+        result = subprocess.run(["whoami"], capture_output=True, text=True)
+    except OSError as error:
+        return None, f"Could not determine the current Windows user: {error}"
+
+    account = result.stdout.strip()
+    if result.returncode != 0 or not account:
+        detail = result.stderr.strip() or result.stdout.strip()
+        return None, detail or "Windows whoami returned no account name."
+    return account, None
+
+
 def enable_scheduler(task_name: str, interval_hours: int = 1) -> tuple[bool, str]:
     """Create (or update) the hourly scheduled task."""
+    account, error = current_windows_user()
+    if account is None:
+        return False, error or "Could not determine the current Windows user."
+
     if task_exists(task_name):
         # Update the existing task so interval / command stay in sync.
-        subprocess.run(
+        r = subprocess.run(
             ["schtasks", "/change", "/tn", task_name,
              "/tr", _task_command(task_name),
-             "/ri", str(interval_hours)],
+             "/ri", str(interval_hours),
+             "/ru", account,
+             "/rl", "LIMITED"],
             capture_output=True, text=True,
         )
+        if r.returncode != 0:
+            return False, r.stderr.strip() or r.stdout.strip()
     else:
         r = subprocess.run(
             [
@@ -56,8 +77,8 @@ def enable_scheduler(task_name: str, interval_hours: int = 1) -> tuple[bool, str
                 "/tr", _task_command(task_name),
                 "/sc", "hourly",
                 "/mo", str(interval_hours),
-                "/ru", "%USERNAME%",
-                "/rl", "HIGHEST",
+                "/ru", account,
+                "/rl", "LIMITED",
                 "/it",            # interactive only - Chromium needs a display
                 "/f",             # force overwrite if it somehow exists
             ],
