@@ -1,11 +1,51 @@
-# gta-6-clipper
+# 🎬 GTA 6 Clipper
 
-Turn a YouTube or Twitch VOD, or a local video, into vertical highlight clips
-and queue them for Instagram Reels. Run the combined workflow once per stream:
-it generates the clips, prepares the upload queue, and schedules one upload
-every hour.
+<p align="center">
+  <strong>One stream in. A queue of vertical, captioned Reels out.</strong><br>
+  Find the moments, render the clips, and schedule Instagram uploads with one command.
+</p>
 
-## What the workflow does
+<p align="center">
+  <a href="https://github.com/Zotixxx/gta-6-clipper/stargazers"><img src="https://img.shields.io/github/stars/Zotixxx/gta-6-clipper?style=social" alt="GitHub stars"></a>
+  <img src="https://img.shields.io/badge/Python-3.13-blue" alt="Python 3.13">
+  <img src="https://img.shields.io/badge/Windows-automated_uploads-0078D4" alt="Windows automated uploads">
+  <img src="https://img.shields.io/badge/AI-Ollama%20%7C%20DeepSeek-7c3aed" alt="Ollama or DeepSeek">
+</p>
+
+<p align="center">
+  <img src="assets/readme/scooter-chase.gif" width="30%" alt="Vertical GTA clip: scooter chase">
+  <img src="assets/readme/mud-racing.gif" width="30%" alt="Vertical GTA clip: muddy off-road race">
+  <img src="assets/readme/tank-battle.gif" width="30%" alt="Vertical GTA clip: tank battle">
+</p>
+
+<p align="center">
+  <em>Real previews from generated clips · auto-crop · captions · ready for Reels</em>
+</p>
+
+> **Quick start:** run `python .\main.py "YOUR_VOD_URL"` to generate clips and
+> queue them for hourly Instagram uploads.
+
+## ✨ What it does
+
+- **Finds the moments:** transcribes long YouTube/Twitch VODs or local videos,
+  then scores highlight candidates with Ollama or DeepSeek.
+- **Makes vertical clips:** automatically crops gameplay and facecam, with
+  optional headings and word-by-word captions.
+- **Queues uploads:** copies each generated clip to the pending queue once and
+  schedules one Instagram Reel per hour on Windows.
+- **Resumes safely:** keeps generated clips and intermediate results so a
+  rerun can reuse completed work without re-queueing pending or uploaded clips.
+
+## 📚 Contents
+
+- [Quick start](#quick-start)
+- [Run the workflow](#run-once-per-stream)
+- [Manage scheduled uploads](#manage-the-uploader)
+- [Where files go](#where-files-go)
+- [Generate clips only](#generate-clips-without-scheduling-uploads)
+- [Other operating systems](#other-operating-systems)
+
+## The workflow
 
 1. Downloads or opens your video and transcribes it with faster-whisper.
 2. Finds highlight moments with DeepSeek or a local Ollama model.
@@ -20,7 +60,9 @@ your Windows account logged in and your computer awake and connected for the
 scheduled uploads to run. The task repeats hourly, including when the queue is
 empty, until you disable it.
 
-## One-time setup (Windows)
+## Quick start
+
+The automated setup and Instagram scheduling workflow currently target Windows.
 
 You need Git and PowerShell. The setup script installs Python 3.13 if needed,
 creates `.venv`, installs the Python dependencies and Playwright's Chromium
