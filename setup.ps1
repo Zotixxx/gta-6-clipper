@@ -60,6 +60,12 @@ if ($LASTEXITCODE -ne 0) {
     throw "Failed to install requirements.txt."
 }
 
+Write-Host "Installing Chromium for the Instagram uploader..."
+python -m playwright install chromium
+if ($LASTEXITCODE -ne 0) {
+    throw "Failed to install Chromium for Playwright."
+}
+
 $missingFfmpeg = -not (Get-Command ffmpeg -ErrorAction SilentlyContinue) -or
     -not (Get-Command ffprobe -ErrorAction SilentlyContinue)
 if ($missingFfmpeg) {
@@ -89,5 +95,5 @@ Write-Host "Then close and reopen PowerShell if you used the User environment va
 Write-Host ""
 Write-Host "Run the clipper:"
 Write-Host "  .\.venv\Scripts\Activate.ps1"
-Write-Host '  python .\clipper.py "<YouTube/Twitch URL or local video>"'
+Write-Host '  python .\main.py "<YouTube/Twitch URL or local video>"'
 Write-Host "Ollama mode does not need a DeepSeek key, but Ollama must be installed and running locally."

@@ -8,7 +8,7 @@
   },
   "upload": {
     "interval_hours": 1,
-    "max_per_run": 5,
+    "max_per_run": 1,
     "videos_root": "videos",
     "pending_folder": "videos/pending",
     "uploaded_folder": "videos/uploaded",

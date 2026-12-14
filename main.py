@@ -41,8 +41,14 @@ def move_clips_to_pending(config: dict) -> list[Path]:
     if not output_root.is_dir():
         return moved
 
-    for video_file in output_root.rglob("*"):
-        if video_file.is_file() and video_file.suffix.lower() in {".mp4", ".mov"}:
+    for clips_dir in output_root.rglob("clips_*"):
+        if not clips_dir.is_dir():
+            continue
+        for video_file in sorted(clips_dir.iterdir()):
+            if (not video_file.is_file()
+                    or video_file.name.startswith(".")
+                    or video_file.suffix.lower() not in {".mp4", ".mov", ".m4v"}):
+                continue
             dest = pending / video_file.name
             # avoid clobbering an existing pending file with same name
             if dest.exists():

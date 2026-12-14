@@ -1,25 +1,31 @@
 # gta-6-clipper
 
-Turn long YouTube or Twitch videos, VODs, and local video files into vertical
-highlight clips. The clipper transcribes speech, finds potential highlights
-with DeepSeek or a local Ollama model, then creates clips with captions and
-optional AI-written headings.
+Turn a YouTube or Twitch VOD, or a local video, into vertical highlight clips
+and queue them for Instagram Reels. Run the combined workflow once per stream:
+it generates the clips, prepares the upload queue, and schedules one upload
+every hour.
 
-## Features
+## What the workflow does
 
-- Finds and scores highlight moments from a transcript
-- Creates vertical clips with captions and optional headings
-- Resumes work using saved files in `output/`
-- Uses DeepSeek online or Ollama locally
-- Accepts YouTube/Twitch links and local video files
+1. Downloads or opens your video and transcribes it with faster-whisper.
+2. Finds highlight moments with DeepSeek or a local Ollama model.
+3. Renders vertical clips with captions and optional headings.
+4. Moves the generated clips to `videos/pending/` (not the full source video).
+5. Creates or updates a Windows Task Scheduler task to upload one queued clip
+   each hour.
 
-## Quick start on Windows
+Uploads use a visible Chromium browser and your Instagram login session. Keep
+your Windows account logged in and your computer awake and connected for the
+scheduled uploads to run. The task repeats hourly, including when the queue is
+empty, until you disable it.
+
+## One-time setup (Windows)
 
 You need Git and PowerShell. The setup script installs Python 3.13 if needed,
-creates a virtual environment, installs the Python packages, and installs
-FFmpeg with winget if it is missing.
+creates `.venv`, installs the Python dependencies and Playwright's Chromium
+browser, and installs FFmpeg with winget if it is missing.
 
-1. Clone the repository and enter the project folder:
+1. Clone the repository:
 
    ```powershell
    git clone https://github.com/Zotixxx/gta-6-clipper.git
@@ -27,23 +33,23 @@ FFmpeg with winget if it is missing.
    ```
 
 2. Run setup. If PowerShell blocks the script, allow scripts for this terminal
-   only, then run it:
+   only:
 
    ```powershell
    Set-ExecutionPolicy -Scope Process -ExecutionPolicy RemoteSigned
    .\setup.ps1
    ```
 
-3. Configure a provider:
+3. Choose how the clipper finds highlights:
 
-   - **DeepSeek:** create a `.env` file in the project folder and add your key:
+   - **DeepSeek:** create `.env` beside `clipper.py` and add your API key:
 
      ```dotenv
      DEEPSEEK_API_KEY=your-deepseek-api-key
      ```
 
      Or set `DEEPSEEK_API_KEY` in your Windows user environment variables and
-     open a new PowerShell window. Keep your key private; `.env` is ignored by
+     open a new PowerShell window. Keep the key private; `.env` is ignored by
      Git and should never be committed.
 
    - **Ollama:** install [Ollama](https://ollama.com/download), start it, and
@@ -53,84 +59,114 @@ FFmpeg with winget if it is missing.
      ollama pull qwen3:8b
      ```
 
-4. Activate the environment and run the clipper:
+     Use `--provider ollama --model qwen3:8b` in the workflow command below.
+
+4. Activate the virtual environment:
 
    ```powershell
    .\.venv\Scripts\Activate.ps1
-   python .\clipper.py "https://www.youtube.com/watch?v=VIDEO_ID"
    ```
 
-The first run may download the Whisper speech model. Clips and resumable
-intermediate files are saved in `output/`.
+## Run once per stream
+
+Use the combined entry point, `main.py` (not `clipper.py`), to generate clips
+and schedule Instagram uploads in one run:
+
+```powershell
+python .\main.py "https://www.youtube.com/watch?v=VIDEO_ID"
+```
+
+For a Twitch VOD or local video:
+
+```powershell
+python .\main.py "https://www.twitch.tv/videos/123456789" --game "GTA 6"
+python .\main.py "D:\Videos\my_stream.mp4"
+```
+
+With Ollama, pass its provider options after the video:
+
+```powershell
+python .\main.py "D:\Videos\my_stream.mp4" --provider ollama --model qwen3:8b
+```
+
+After generation, the launcher queues the rendered clips and enables the
+`GTA6ClipperUploader` scheduled task. It uploads **one clip per hourly run**,
+so queued clips are spaced about an hour apart. The first upload opens
+Chromium; log in to Instagram in the browser, then press Enter in the
+terminal. The uploader saves the browser session for later runs.
+
+The task uses the current Windows user's interactive session. Windows must be
+awake, connected to the internet, and that user must be logged in when an
+upload is due. Uploads are automated through the browser; Instagram can change
+its interface or require additional verification.
+
+### Manage the uploader
+
+Stop future scheduled runs (pending videos remain queued):
+
+```powershell
+python .\main.py --disable-schedule
+```
+
+Generate and queue clips without enabling or updating the scheduled task:
+
+```powershell
+python .\main.py --no-schedule "https://www.youtube.com/watch?v=VIDEO_ID"
+```
+
+To change the schedule, edit `upload.interval_hours` or `upload.max_per_run`
+in `config.json`, then run `main.py` again. The default is one clip every hour.
+
+## Where files go
+
+- `output/`: source video, transcript, and generated clips
+- `videos/pending/`: clips waiting for upload
+- `videos/uploaded/`: successfully uploaded clips
+- `videos/failed/`: clips that need attention after an upload error
+- `uploader/chromium_profile/`: saved Instagram browser session
+- `uploader/upload.log`: uploader activity
+
+The first run may download the Whisper speech model. Results are saved so
+generation can resume if interrupted. Failed uploads are moved to
+`videos/failed/`; check the uploader log for the reason.
+
+## Generate clips without scheduling uploads
+
+Run `clipper.py` directly if you only want local clips and do not want the
+combined launcher to queue videos or enable the scheduled task:
+
+```powershell
+python .\clipper.py "https://www.youtube.com/watch?v=VIDEO_ID"
+python .\clipper.py "D:\Videos\my_stream.mp4" --no-heading
+```
+
+Use `python .\main.py --help` or `python .\clipper.py --help` for available
+options.
 
 ## Other operating systems
 
-The setup script is for Windows. On macOS or Linux, install Python 3.12 or
-3.13 and FFmpeg (including `ffprobe`) with your package manager, then run:
+The automatic setup and Task Scheduler integration are for Windows. On
+macOS/Linux, install Python 3.12 or 3.13 and FFmpeg (including `ffprobe`) with
+your package manager, then install the dependencies:
 
 ```sh
 python3.12 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements.txt
-```
-
-Use `python3.13` instead if that is your installed Python version. For the
-Instagram uploader, install its browser once after installing requirements:
-
-```sh
 python -m playwright install chromium
 ```
 
-Configure DeepSeek with a project-root `.env` as shown above, or set the key
-in the current shell:
+Use `python3.13` instead if that is your installed Python version. You can run
+`clipper.py` to generate clips; the included scheduled uploader uses Windows
+Task Scheduler and is not supported on these platforms.
+
+For an NVIDIA GPU, install the CUDA runtime packages supported by
+faster-whisper:
 
 ```sh
-export DEEPSEEK_API_KEY="your-deepseek-api-key"
+python -m pip install nvidia-cublas-cu12 nvidia-cudnn-cu12
 ```
 
-## Examples
-
-```sh
-# YouTube
-python clipper.py "https://www.youtube.com/watch?v=VIDEO_ID"
-
-# Twitch VOD
-python clipper.py "https://www.twitch.tv/videos/123456789" --game "GTA 6"
-
-# Local video, without headings
-python clipper.py "my_stream.mp4" --no-heading
-
-# Local video with Ollama
-python clipper.py "my_stream.mp4" --provider ollama --model qwen3:8b
-
-# See all options
-python clipper.py --help
-```
-
-If DeepSeek is selected and no key is configured, the program asks for one
-without showing what you type. For local processing, use a local video with
-Ollama; the video and transcript are not sent to a cloud provider. Models
-must be downloaded before offline use.
-
-## Troubleshooting
-
-- **Python version:** use Python 3.12 or 3.13. The Windows setup script uses
-  Python 3.13.
-- **Missing FFmpeg:** install FFmpeg and make sure both `ffmpeg` and `ffprobe`
-  are available on `PATH`. On Windows, rerun `.\setup.ps1`.
-- **DeepSeek key prompt:** make sure the `.env` file is beside `clipper.py`,
-  the variable is named `DEEPSEEK_API_KEY`, and the key is not blank. A
-  process-level environment variable takes precedence over `.env`.
-- **YouTube download errors:** update yt-dlp with
-  `python -m pip install --upgrade yt-dlp`. Some videos may require browser
-  cookies or may be temporarily unavailable.
-- **GPU setup:** the clipper can use CPU when GPU acceleration is unavailable.
-  For an NVIDIA GPU, install the CUDA runtime packages supported by
-  faster-whisper:
-
-  ```sh
-  python -m pip install nvidia-cublas-cu12 nvidia-cudnn-cu12
-  ```
-
-The YuNet face-detection model and its license are included in `models/`.
-`clipper_colab.ipynb` contains a separate Google Colab workflow.
+The clipper falls back to CPU when GPU acceleration is unavailable. The YuNet
+face-detection model and its license are included in `models/`.
+`clipper_colab.ipynb` provides a separate Google Colab workflow.
