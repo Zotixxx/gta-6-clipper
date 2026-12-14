@@ -10,7 +10,8 @@ every hour.
 1. Downloads or opens your video and transcribes it with faster-whisper.
 2. Finds highlight moments with DeepSeek or a local Ollama model.
 3. Renders vertical clips with captions and optional headings.
-4. Moves the generated clips to `videos/pending/` (not the full source video).
+4. Copies generated clips to `videos/pending/` (not the full source video),
+   preserving rendered clips in `output/` so reruns can reuse them.
 5. Creates or updates a Windows Task Scheduler task to upload one queued clip
    each hour.
 
@@ -94,7 +95,7 @@ With Ollama, pass its provider options after the video:
 python .\main.py "D:\Videos\my_stream.mp4" --provider ollama --model qwen3:8b
 ```
 
-After generation, the launcher queues the rendered clips and enables the
+After generation, the launcher queues each rendered clip once and enables the
 `GTA6ClipperUploader` scheduled task. It uploads **one clip per hourly run**,
 so queued clips are spaced about an hour apart. The first upload opens
 Chromium; log in to Instagram in the browser, then press Enter in the
@@ -135,7 +136,8 @@ in `config.json`, then run `main.py` again. The default is one clip every hour.
 - `uploader/upload.log`: uploader activity
 
 The first run may download the Whisper speech model. Results are saved so
-generation can resume if interrupted. Failed uploads are moved to
+generation can resume if interrupted. Clips already pending or uploaded are
+not queued again on reruns. Failed uploads are moved to
 `videos/failed/`; check the uploader log for the reason.
 
 ## Generate clips without scheduling uploads

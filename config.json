@@ -22,7 +22,6 @@
     "enabled_by_default": true
   },
   "clipper": {
-    "output_root": "output",
-    "move_to_pending_after_clip": true
+    "output_root": "output"
   }
 }

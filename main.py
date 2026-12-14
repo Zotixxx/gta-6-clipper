@@ -30,16 +30,17 @@ def run_clipper(args: list[str]) -> int:
     return subprocess.run(cmd, cwd=str(ROOT)).returncode
 
 
-def move_clips_to_pending(config: dict) -> list[Path]:
-    """Move freshly-generated clips from output/ into videos/pending/."""
+def queue_clips_to_pending(config: dict) -> list[Path]:
+    """Queue generated clips once, retaining output files as a render cache."""
     clip_cfg = config.get("clipper", {})
     output_root = ROOT / clip_cfg.get("output_root", "output")
     pending = ROOT / config["upload"]["pending_folder"]
     pending.mkdir(parents=True, exist_ok=True)
+    uploaded = ROOT / config["upload"]["uploaded_folder"]
 
-    moved: list[Path] = []
+    queued: list[Path] = []
     if not output_root.is_dir():
-        return moved
+        return queued
 
     for clips_dir in output_root.rglob("clips_*"):
         if not clips_dir.is_dir():
@@ -50,18 +51,13 @@ def move_clips_to_pending(config: dict) -> list[Path]:
                     or video_file.suffix.lower() not in {".mp4", ".mov", ".m4v"}):
                 continue
             dest = pending / video_file.name
-            # avoid clobbering an existing pending file with same name
-            if dest.exists():
-                stem = video_file.stem
-                suffix = video_file.suffix
-                i = 1
-                while dest.exists():
-                    dest = pending / f"{stem}_{i}{suffix}"
-                    i += 1
-            shutil.move(str(video_file), str(dest))
-            moved.append(dest)
-            print(f"[main] Moved to pending: {dest}")
-    return moved
+            if dest.exists() or (uploaded / video_file.name).exists():
+                print(f"[main] Already queued or uploaded; skipping: {video_file.name}")
+                continue
+            shutil.copy2(str(video_file), str(dest))
+            queued.append(dest)
+            print(f"[main] Queued: {dest}")
+    return queued
 
 
 def main() -> int:
@@ -109,13 +105,19 @@ def main() -> int:
         print(f"[main] Clipper exited with code {rc}. Not scheduling uploader.")
         return rc
 
-    moved = move_clips_to_pending(config)
-    if not moved:
-        print("[main] No new clip files found in output/. Nothing to schedule.")
-        return 0
+    queued = queue_clips_to_pending(config)
 
     if known.no_schedule:
-        print(f"[main] {len(moved)} clip(s) moved to videos/pending/. Scheduler not enabled (--no-schedule).")
+        print(f"[main] {len(queued)} new clip(s) queued. Scheduler not enabled (--no-schedule).")
+        return 0
+
+    pending = ROOT / config["upload"]["pending_folder"]
+    pending_count = sum(
+        1 for path in pending.iterdir()
+        if path.is_file() and path.suffix.lower() in {".mp4", ".mov", ".m4v"}
+    ) if pending.is_dir() else 0
+    if pending_count == 0:
+        print("[main] No clips are waiting for upload. Nothing to schedule.")
         return 0
 
     ok, err = enable_scheduler(
@@ -124,10 +126,10 @@ def main() -> int:
     )
     if not ok:
         print(f"[main] Failed to enable scheduled task: {err}")
-        print(f"[main] {len(moved)} clip(s) are in videos/pending/ waiting for a manual upload run.")
+        print(f"[main] {pending_count} clip(s) are in videos/pending/ waiting for a manual upload run.")
         return 1
 
-    print(f"[main] {len(moved)} clip(s) moved to videos/pending/.")
+    print(f"[main] {len(queued)} new clip(s) queued; {pending_count} clip(s) waiting for upload.")
     print(f"[main] Hourly uploader task '{config['scheduler']['task_name']}' enabled.")
     print("[main] The uploader will run every hour and process pending videos automatically.")
     return 0
