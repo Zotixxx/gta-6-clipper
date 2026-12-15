@@ -145,11 +145,12 @@ terminal. The uploader saves the browser session for later runs.
 
 The task uses the current Windows user's interactive session. Windows must be
 awake, connected to the internet, and that user must be logged in when an
-upload is due. Uploads are automated through the browser; Instagram can change
-its interface or require additional verification. The scheduler detects the
-current Windows account automatically; no username environment variable is
-needed. The upload task runs with standard user privileges and does not
-require an administrator PowerShell window.
+upload is due. The task is configured to run on battery power and to retry
+missed start times when the computer becomes available. Uploads are automated
+through the browser; Instagram can change its interface or require additional
+verification. The scheduler detects the current Windows account automatically;
+no username environment variable is needed. The upload task runs with standard
+user privileges and does not require an administrator PowerShell window.
 
 ### Manage the uploader
 

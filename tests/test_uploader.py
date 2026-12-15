@@ -69,6 +69,55 @@ class UploaderInitTests(unittest.TestCase):
             shutil.rmtree(tmp, ignore_errors=True)
 
 
+class InstagramLoginTests(unittest.TestCase):
+    class FakePage:
+        def __init__(self, logged_in_after_prompt):
+            self.url = "about:blank"
+            self.logged_in_after_prompt = logged_in_after_prompt
+            self.goto_calls = 0
+
+        def goto(self, url, wait_until=None):
+            self.goto_calls += 1
+            if self.goto_calls == 1:
+                self.url = "https://www.instagram.com/accounts/login/"
+            else:
+                self.url = (
+                    "https://www.instagram.com/"
+                    if self.logged_in_after_prompt
+                    else "https://www.instagram.com/accounts/login/"
+                )
+
+        def locator(self, _selector):
+            page = self
+
+            class UsernameInput:
+                def count(self):
+                    return int("/accounts/login" in page.url)
+
+            return UsernameInput()
+
+    def test_first_login_waits_for_manual_confirmation_and_checks_session(self):
+        uploader = object.__new__(InstagramUploader)
+        page = self.FakePage(logged_in_after_prompt=True)
+
+        with patch("builtins.input", return_value="") as prompt:
+            uploader.prepare_login(page)
+
+        prompt.assert_called_once_with("Press Enter after login is complete: ")
+        self.assertEqual(page.goto_calls, 2)
+
+    def test_already_logged_in_skips_manual_confirmation(self):
+        uploader = object.__new__(InstagramUploader)
+        page = self.FakePage(logged_in_after_prompt=True)
+        page.url = "https://www.instagram.com/"
+        page.goto_calls = 1
+
+        with patch("builtins.input", side_effect=AssertionError):
+            uploader.prepare_login(page)
+
+        self.assertEqual(page.goto_calls, 2)
+
+
 class RunEmptyTests(unittest.TestCase):
     def test_run_with_no_pending_returns_zero_without_browser(self):
         tmp = Path(__file__).with_name("tmp_empty_run")

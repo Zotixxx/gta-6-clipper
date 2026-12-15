@@ -155,14 +155,14 @@ class InstagramUploader:
 
     def prepare_login(self, page) -> None:
         page.goto("https://www.instagram.com/", wait_until="domcontentloaded")
-        if is_login_page(page):
+        if self.is_login_page(page):
             print(
                 "Log in to Instagram in the opened browser, complete any prompts, "
                 "then return here."
             )
             input("Press Enter after login is complete: ")
             page.goto("https://www.instagram.com/", wait_until="domcontentloaded")
-            if is_login_page(page):
+            if self.is_login_page(page):
                 raise RuntimeError(
                     "Instagram still appears to be logged out. Log in and run again."
                 )

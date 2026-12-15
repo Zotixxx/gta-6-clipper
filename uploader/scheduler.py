@@ -7,27 +7,22 @@ open a visible browser window.
 """
 from __future__ import annotations
 
+import base64
 import subprocess
 from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parent.parent
-UPLOADER = ROOT / "uploader" / "upload.py"
+UPLOADER_RUNNER = ROOT / "uploader_runner.py"
 PYTHON = ROOT / ".venv" / "Scripts" / "python.exe"
 if not PYTHON.is_file():
     PYTHON = None  # fall back to `python` on PATH
 
 
-def _python_cmd() -> str:
-    if PYTHON:
-        return f'"{PYTHON}"'
-    return "python"
-
-
-def _task_command(task_name: str) -> str:
-    """The command the scheduled task executes, with cwd forced to ROOT."""
-    # schtasks has no working-dir option, so wrap in cmd /c and cd first.
-    return f'cmd /c "cd /d "{ROOT}" && {_python_cmd()} uploader\\upload.py"'
+def _task_command() -> str:
+    """Run the package-aware uploader entry point with absolute paths."""
+    python = str(PYTHON) if PYTHON else "python"
+    return f'"{python}" "{UPLOADER_RUNNER}"'
 
 
 def task_exists(task_name: str) -> bool:
@@ -51,41 +46,56 @@ def current_windows_user() -> tuple[str | None, str | None]:
     return account, None
 
 
+def _allow_battery_runs(task_name: str) -> tuple[bool, str]:
+    escaped_name = task_name.replace("'", "''")
+    script = (
+        "$ErrorActionPreference = 'Stop'; "
+        f"$task = Get-ScheduledTask -TaskName '{escaped_name}' -ErrorAction Stop; "
+        "$task.Settings.DisallowStartIfOnBatteries = $false; "
+        "$task.Settings.StopIfGoingOnBatteries = $false; "
+        "$task.Settings.StartWhenAvailable = $true; "
+        "Set-ScheduledTask -InputObject $task -ErrorAction Stop | Out-Null"
+    )
+    encoded_script = base64.b64encode(script.encode("utf-16le")).decode("ascii")
+    try:
+        result = subprocess.run(
+            ["powershell.exe", "-NoProfile", "-NonInteractive",
+             "-EncodedCommand", encoded_script],
+            capture_output=True, text=True,
+        )
+    except OSError as error:
+        return False, f"Could not configure Task Scheduler battery settings: {error}"
+    if result.returncode != 0:
+        detail = result.stderr.strip() or result.stdout.strip()
+        return False, detail or "PowerShell could not configure Task Scheduler battery settings."
+    return True, ""
+
+
 def enable_scheduler(task_name: str, interval_hours: int = 1) -> tuple[bool, str]:
-    """Create (or update) the hourly scheduled task."""
+    """Create or replace the hourly scheduled task with the current action."""
     account, error = current_windows_user()
     if account is None:
         return False, error or "Could not determine the current Windows user."
 
-    if task_exists(task_name):
-        # Update the existing task so interval / command stay in sync.
-        r = subprocess.run(
-            ["schtasks", "/change", "/tn", task_name,
-             "/tr", _task_command(task_name),
-             "/ri", str(interval_hours),
-             "/ru", account,
-             "/rl", "LIMITED"],
-            capture_output=True, text=True,
-        )
-        if r.returncode != 0:
-            return False, r.stderr.strip() or r.stdout.strip()
-    else:
-        r = subprocess.run(
-            [
-                "schtasks", "/create",
-                "/tn", task_name,
-                "/tr", _task_command(task_name),
-                "/sc", "hourly",
-                "/mo", str(interval_hours),
-                "/ru", account,
-                "/rl", "LIMITED",
-                "/it",            # interactive only - Chromium needs a display
-                "/f",             # force overwrite if it somehow exists
-            ],
-            capture_output=True, text=True,
-        )
-        if r.returncode != 0:
-            return False, r.stderr.strip() or r.stdout.strip()
+    r = subprocess.run(
+        [
+            "schtasks", "/create",
+            "/tn", task_name,
+            "/tr", _task_command(),
+            "/sc", "hourly",
+            "/mo", str(interval_hours),
+            "/ru", account,
+            "/rl", "LIMITED",
+            "/it",            # interactive only - Chromium needs a display
+            "/f",             # replace the previous task definition
+        ],
+        capture_output=True, text=True,
+    )
+    if r.returncode != 0:
+        return False, r.stderr.strip() or r.stdout.strip()
+    configured, error = _allow_battery_runs(task_name)
+    if not configured:
+        return False, error
     return True, ""
 
 
