@@ -1,0 +1,45 @@
+name: Bug report
+description: Report a reproducible problem with the clipper or uploader.
+title: "[bug]: "
+labels:
+  - bug
+body:
+  - type: markdown
+    attributes:
+      value: |
+        For security vulnerabilities, use the private reporting instructions in `SECURITY.md`.
+        Remove API keys, cookies, passwords, personal information, and private media from logs.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What happened?
+      description: Describe the problem and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: Include the command, with secrets and private URLs removed.
+      placeholder: |
+        1. Run ...
+        2. Choose ...
+        3. See error ...
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: OS, Python version, provider/model, and whether you used a local file or a link.
+      placeholder: Windows 11, Python 3.13, Ollama qwen3:8b
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant error or logs
+      description: Paste only the relevant, redacted lines. Do not attach private videos or credentials.
+      render: text
+    validations:
+      required: false

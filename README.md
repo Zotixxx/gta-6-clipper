@@ -7,6 +7,7 @@
 
 <p align="center">
   <a href="https://github.com/Zotixxx/gta-6-clipper/stargazers"><img src="https://img.shields.io/github/stars/Zotixxx/gta-6-clipper?style=social" alt="GitHub stars"></a>
+  <a href="https://github.com/Zotixxx/gta-6-clipper/actions/workflows/tests.yml"><img src="https://github.com/Zotixxx/gta-6-clipper/actions/workflows/tests.yml/badge.svg" alt="Tests"></a>
   <img src="https://img.shields.io/badge/Python-3.13-blue" alt="Python 3.13">
   <img src="https://img.shields.io/badge/Windows-automated_uploads-0078D4" alt="Windows automated uploads">
   <img src="https://img.shields.io/badge/AI-Ollama%20%7C%20DeepSeek-7c3aed" alt="Ollama or DeepSeek">
@@ -42,8 +43,10 @@
 - [Run the workflow](#run-once-per-stream)
 - [Manage scheduled uploads](#manage-the-uploader)
 - [Where files go](#where-files-go)
+- [Contributing](#contributing)
 - [Generate clips only](#generate-clips-without-scheduling-uploads)
 - [Other operating systems](#other-operating-systems)
+- [License](#license)
 
 ## The workflow
 
@@ -183,6 +186,12 @@ generation can resume if interrupted. Clips already pending or uploaded are
 not queued again on reruns. Failed uploads are moved to
 `videos/failed/`; check the uploader log for the reason.
 
+## Contributing
+
+Contributions are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) before
+opening an issue or pull request. Bug reports and feature requests can be
+submitted through the repository's [issue tracker](https://github.com/Zotixxx/gta-6-clipper/issues/new/choose).
+
 ## Generate clips without scheduling uploads
 
 Run `clipper.py` directly if you only want local clips and do not want the
@@ -223,3 +232,9 @@ python -m pip install nvidia-cublas-cu12 nvidia-cudnn-cu12
 The clipper falls back to CPU when GPU acceleration is unavailable. The YuNet
 face-detection model and its license are included in `models/`.
 `clipper_colab.ipynb` provides a separate Google Colab workflow.
+
+## License
+
+Project code is available under the [MIT License](LICENSE). The YuNet model
+and other third-party assets may have separate terms; see their accompanying
+license and attribution files.
